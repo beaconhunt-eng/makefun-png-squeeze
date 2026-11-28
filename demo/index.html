@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>PNG Squeeze — practice set results</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; background: #0f172a; color: #e2e8f0; }
+  .wrap { max-width: 1080px; margin: 0 auto; padding: 28px 24px 48px; }
+  h1 { font-size: 28px; margin: 0 0 4px; }
+  .sub { color: #94a3b8; margin: 0 0 20px; }
+  nav { display: flex; gap: 8px; margin-bottom: 20px; flex-wrap: wrap; }
+  nav a { color: #e2e8f0; text-decoration: none; background: #1e293b; border: 1px solid #334155; padding: 8px 14px; border-radius: 8px; font-size: 14px; }
+  nav a.active { background: #2563eb; border-color: #2563eb; }
+  .cards { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 20px; }
+  .card { background: #1e293b; border: 1px solid #334155; border-radius: 10px; padding: 14px; }
+  .card .k { font-size: 12px; color: #94a3b8; text-transform: uppercase; letter-spacing: .06em; }
+  .card .v { font-size: 26px; font-weight: 700; margin-top: 4px; }
+  .card .d { font-size: 13px; color: #94a3b8; margin-top: 2px; }
+  .good { color: #4ade80; }
+  section { background: #1e293b; border: 1px solid #334155; border-radius: 10px; padding: 18px; margin-bottom: 20px; }
+  h2 { font-size: 18px; margin: 0 0 12px; }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  th, td { text-align: right; padding: 8px 10px; border-bottom: 1px solid #334155; }
+  th:first-child, td:first-child { text-align: left; }
+  th { color: #94a3b8; font-weight: 600; }
+  tr:last-child td { border-bottom: none; }
+  .bar { height: 8px; border-radius: 4px; background: #2563eb; }
+  ol.method li { margin-bottom: 8px; line-height: 1.5; }
+  canvas { width: 100%; height: 320px; display: block; }
+  .note { color: #94a3b8; font-size: 13px; line-height: 1.5; }
+  .hidden { display: none; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>PNG Squeeze — practice set results</h1>
+  <p class="sub">Lossless recompression of 8 screenshots (1280&times;720 RGBA). Competition <b>png-squeeze-01-run-20261127</b>, practice round 34285479. All numbers below are the real output of <code>grade-local --driver process</code>.</p>
+  <nav id="nav">
+    <a href="?shot=summary" data-shot="summary">Summary</a>
+    <a href="?shot=detail" data-shot="detail">Per-instance detail</a>
+    <a href="?shot=method" data-shot="method">Method</a>
+    <a href="?shot=chart" data-shot="chart">Size chart</a>
+  </nav>
+
+  <div id="view-summary">
+    <div class="cards">
+      <div class="card"><div class="k">Total score</div><div class="v" id="score">—</div><div class="d">of 1,000,000</div></div>
+      <div class="card"><div class="k">House baseline</div><div class="v" id="base">—</div><div class="d">fixed-paeth 1.0.0</div></div>
+      <div class="card"><div class="k">Margin over baseline</div><div class="v good" id="margin">—</div><div class="d">points above the baseline</div></div>
+      <div class="card"><div class="k">Instances answered</div><div class="v" id="answered">—</div><div class="d">of 8, all lossless</div></div>
+    </div>
+    <section>
+      <h2>Headline</h2>
+      <p id="headline" style="line-height:1.6;margin:0"></p>
+    </section>
+    <section>
+      <h2>Per-instance points</h2>
+      <table id="mini"><thead><tr><th>Instance</th><th>Theme</th><th>Colour type</th><th>Output</th><th>Points</th></tr></thead><tbody></tbody></table>
+    </section>
+  </div>
+
+  <div id="view-detail" class="hidden">
+    <section>
+      <h2>Per-instance detail</h2>
+      <table id="full"><thead><tr><th>Instance</th><th>Theme</th><th>Input</th><th>Output</th><th>Ratio</th><th>Scale</th><th>Colour type</th><th>Row filters (720 rows)</th><th>Points</th><th>Baseline</th></tr></thead><tbody></tbody></table>
+      <p class="note">Ratio = output / input. Scale = the kit scale compressor's bytes (666.67 points at that size). Filter counts are read from the answer files themselves: how many of the 720 rows use each of the five PNG filters.</p>
+    </section>
+  </div>
+
+  <div id="view-method" class="hidden">
+    <section>
+      <h2>How the compressor works</h2>
+      <ol class="method" id="method"></ol>
+      <p class="note">Determinism: every choice is a fixed amount of work per image — no wall clock, no randomness, no environment-dependent branch. A direct local run takes about 12 seconds for all 8 instances (limit: 60 s, 1 CPU, 512 MB). Two runs write byte-identical outputs.</p>
+    </section>
+  </div>
+
+  <div id="view-chart" class="hidden">
+    <section>
+      <h2>Output size vs scale, per instance (bytes)</h2>
+      <canvas id="chart" width="1000" height="320"></canvas>
+      <p class="note"><span style="color:#4ade80">■</span> this entry &nbsp; <span style="color:#f59e0b">■</span> scale compressor (666.67 pts) &nbsp; Every bar of this entry is shorter than its scale bar — every instance scores above 666.67.</p>
+    </section>
+  </div>
+</div>
+<script>
+const params = new URLSearchParams(location.search);
+const shot = params.get('shot') || 'summary';
+const names = ['summary', 'detail', 'method', 'chart'];
+document.querySelectorAll('#nav a').forEach(a => {
+  if (a.dataset.shot === shot) a.classList.add('active');
+});
+names.forEach(n => {
+  document.getElementById('view-' + n).classList.toggle('hidden', n !== shot);
+});
+const fmt = n => n.toLocaleString('en-US');
+
+const data = {"answered":8,"baseline_name":"fixed-paeth 1.0.0 (house baseline)","baseline_points":{"i001":98174,"i002":606962,"i003":670343,"i004":369051,"i005":256428,"i006":600987,"i007":522608,"i008":238641},"baseline_score":420399,"competition":"png-squeeze-01-run-20261127","entry_score":705347,"instances":[{"colour_type":"palette","filters":{"Average":0,"None":720,"Paeth":0,"Sub":0,"Up":0},"floor_bytes":27094,"id":"i001","input_bytes":3687468,"output_bytes":12496,"palette_entries":23,"points":718370,"ratio":0.00339,"scale_bytes":13547,"target_bytes":6773,"theme":"flat"},{"colour_type":"RGB","filters":{"Average":0,"None":720,"Paeth":0,"Sub":0,"Up":0},"floor_bytes":110126,"id":"i002","input_bytes":3687468,"output_bytes":51852,"palette_entries":0,"points":705539,"ratio":0.01406,"scale_bytes":55063,"target_bytes":27531,"theme":"rich"},{"colour_type":"RGBA","filters":{"Average":12,"None":49,"Paeth":222,"Sub":19,"Up":418},"floor_bytes":215784,"id":"i003","input_bytes":3687468,"output_bytes":106644,"palette_entries":0,"points":674378,"ratio":0.02892,"scale_bytes":107892,"target_bytes":53946,"theme":"alpha"},{"colour_type":"grey","filters":{"Average":58,"None":27,"Paeth":10,"Sub":37,"Up":588},"floor_bytes":221042,"id":"i004","input_bytes":3687468,"output_bytes":105605,"palette_entries":0,"points":696318,"ratio":0.02864,"scale_bytes":110521,"target_bytes":55260,"theme":"grey"},{"colour_type":"palette","filters":{"Average":0,"None":720,"Paeth":0,"Sub":0,"Up":0},"floor_bytes":37338,"id":"i005","input_bytes":3687468,"output_bytes":16552,"palette_entries":20,"points":742251,"ratio":0.00449,"scale_bytes":18669,"target_bytes":9334,"theme":"flat"},{"colour_type":"RGB","filters":{"Average":0,"None":18,"Paeth":411,"Sub":1,"Up":290},"floor_bytes":370590,"id":"i006","input_bytes":3687468,"output_bytes":178840,"palette_entries":0,"points":689890,"ratio":0.0485,"scale_bytes":185295,"target_bytes":92647,"theme":"rich"},{"colour_type":"RGBA","filters":{"Average":0,"None":720,"Paeth":0,"Sub":0,"Up":0},"floor_bytes":128570,"id":"i007","input_bytes":3687468,"output_bytes":60890,"palette_entries":0,"points":701871,"ratio":0.01651,"scale_bytes":64285,"target_bytes":32142,"theme":"alpha"},{"colour_type":"grey","filters":{"Average":0,"None":720,"Paeth":0,"Sub":0,"Up":0},"floor_bytes":53614,"id":"i008","input_bytes":3687468,"output_bytes":24897,"palette_entries":0,"points":714158,"ratio":0.00675,"scale_bytes":26807,"target_bytes":13403,"theme":"grey"}],"method":["Decode each input PNG to RGBA (inflate + unfilter).","Analyse: distinct colours (up to 256), all-opaque, all-grey, single transparent colour key.","Pick the smallest exact colour type: palette (<=256 colours), grey, RGB, grey+alpha, RGBA, or grey/RGB with a tRNS key.","Screen every candidate shape with fixed filters, minimum-sum and fewest-pairs per-row filters at zlib level 6.","Brute-force the winning shape row by row: each of the five filters tried through a real deflate run against the previous 32 KiB.","Write the winner with zlib level 9, keeping the smallest of three fixed deflate settings.","Fixed amount of work per image: no clock, no randomness, fully deterministic."],"passed":1};
+async function main() {
+  document.getElementById('score').textContent = fmt(data.entry_score);
+  document.getElementById('base').textContent = fmt(data.baseline_score);
+  document.getElementById('margin').textContent = '+' + fmt(data.entry_score - data.baseline_score);
+  document.getElementById('answered').textContent = data.answered + ' / 8';
+  document.getElementById('headline').textContent =
+    'This entry scores ' + fmt(data.entry_score) + ' on the practice set against the house baseline fixed-paeth 1.0.0 at ' +
+    fmt(data.baseline_score) + ' — a margin of ' + fmt(data.entry_score - data.baseline_score) +
+    ' points. Every one of the 8 answers is smaller than the kit scale compressor\'s output, so every instance earns more than 666.67 points; the best instance is i005 (flat, palette, ' +
+    fmt(data.instances[4].output_bytes) + ' bytes, ' + fmt(data.instances[4].points) + ' points).';
+
+  const mini = document.querySelector('#mini tbody');
+  data.instances.forEach(it => {
+    const tr = document.createElement('tr');
+    tr.innerHTML = '<td>' + it.id + '</td><td>' + it.theme + '</td><td>' + it.colour_type + '</td><td>' + fmt(it.output_bytes) + '</td><td>' + fmt(it.points) + '</td>';
+    mini.appendChild(tr);
+  });
+
+  const full = document.querySelector('#full tbody');
+  data.instances.forEach(it => {
+    const f = it.filters;
+    const parts = [];
+    if (f.None) parts.push('None ' + f.None);
+    if (f.Sub) parts.push('Sub ' + f.Sub);
+    if (f.Up) parts.push('Up ' + f.Up);
+    if (f.Average) parts.push('Avg ' + f.Average);
+    if (f.Paeth) parts.push('Paeth ' + f.Paeth);
+    const tr = document.createElement('tr');
+    tr.innerHTML = '<td>' + it.id + '</td><td>' + it.theme + '</td><td>' + fmt(it.input_bytes) + '</td><td>' + fmt(it.output_bytes) + '</td><td>' + (it.ratio * 100).toFixed(2) + '%</td><td>' + fmt(it.scale_bytes) + '</td><td>' + it.colour_type + (it.palette_entries ? ' (' + it.palette_entries + ')' : '') + '</td><td>' + parts.join(', ') + '</td><td>' + fmt(it.points) + '</td><td>' + fmt(data.baseline_points[it.id]) + '</td>';
+    full.appendChild(tr);
+  });
+
+  const method = document.getElementById('method');
+  data.method.forEach(step => {
+    const li = document.createElement('li');
+    li.textContent = step;
+    method.appendChild(li);
+  });
+
+  if (shot === 'chart') drawChart(data);
+  window.__shotReady = true;
+}
+
+function drawChart(data) {
+  const cv = document.getElementById('chart');
+  const ctx = cv.getContext('2d');
+  const W = cv.width, H = cv.height;
+  const padL = 70, padB = 34, padT = 16;
+  const max = Math.max.apply(null, data.instances.map(i => i.scale_bytes)) * 1.05;
+  const groupW = (W - padL - 20) / data.instances.length;
+  const barW = Math.min(34, groupW / 3);
+  ctx.fillStyle = '#e2e8f0';
+  ctx.font = '13px system-ui, sans-serif';
+  ctx.textAlign = 'right';
+  for (let g = 0; g <= 4; g++) {
+    const v = max * g / 4;
+    const y = padT + (H - padB - padT) * (1 - g / 4);
+    ctx.fillStyle = '#334155';
+    ctx.fillRect(padL, y, W - padL - 20, 1);
+    ctx.fillStyle = '#94a3b8';
+    ctx.fillText(Math.round(v / 1000) + 'k', padL - 8, y + 4);
+  }
+  data.instances.forEach((it, i) => {
+    const x0 = padL + i * groupW + (groupW - barW * 2 - 8) / 2;
+    const h1 = (H - padB - padT) * it.output_bytes / max;
+    const h2 = (H - padB - padT) * it.scale_bytes / max;
+    ctx.fillStyle = '#4ade80';
+    ctx.fillRect(x0, H - padB - h1, barW, h1);
+    ctx.fillStyle = '#f59e0b';
+    ctx.fillRect(x0 + barW + 8, H - padB - h2, barW, h2);
+    ctx.fillStyle = '#e2e8f0';
+    ctx.textAlign = 'center';
+    ctx.fillText(it.id, padL + i * groupW + groupW / 2, H - 12);
+    ctx.fillStyle = '#94a3b8';
+    ctx.font = '11px system-ui, sans-serif';
+    ctx.fillText(fmt(it.output_bytes), x0 + barW / 2, H - padB - h1 - 6);
+    ctx.font = '13px system-ui, sans-serif';
+  });
+}
+
+main().catch(e => { document.body.insertAdjacentHTML('beforeend', '<p style="color:red">' + e.message + '</p>'); });
+</script>
+</body>
+</html>
